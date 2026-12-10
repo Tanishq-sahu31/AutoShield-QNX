@@ -1,0 +1,48 @@
+# QNX and WSL installation directories
+/QNX/
+/WSL/
+
+# Compiled binaries
+*.exe
+*.o
+*.obj
+*.out
+
+# AutoShield compiled executables
+/src/autoshield
+/src/autoshield_monitor
+/src/autoshield_supervisor
+/src/autoshield_worker
+/src/recovery_manager
+/src/recovery_analytics
+/src/autoshield_report
+/src/fault_analytics
+
+# Backup files
+/src/backup/
+/src/*_backup.c
+
+# Runtime logs and data
+*.log
+autoshield_health.txt
+autoshield_recovery.log
+
+# Virtual machines
+*.qcow2
+*.vdi
+*.vmdk
+*.iso
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment secrets
+.env
+.env.*
+!.env.example

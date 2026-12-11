@@ -66,7 +66,7 @@ The project was developed and demonstrated on a QNX Neutrino 8.0 x86_64 target r
 - Oil pressure.
 - Vehicle speed.
 
-The program rotates through predefined telemetry scenarios so that healthy, warning, and critical conditions can be demonstrated without physical sensors.
+The separate `vehicle_simulator` program sends predefined telemetry scenarios over localhost UDP. Select `normal`, `warning`, `battery`, `critical`, or `cycle` to demonstrate healthy, warning, and critical conditions without physical sensors.
 
 ### Fault detection and logging
 
@@ -139,6 +139,9 @@ AutoShield-QNX/
     ├── system_monitor.c
     ├── system_monitor.h
     ├── autoshield_supervisor.c
+    ├── vehicle_simulator.c
+    ├── vehicle_telemetry.h
+    ├── vehicle_telemetry_receiver.c
     ├── autoshield_worker.c
     ├── recovery_manager.c
     ├── fault_analytics.c
@@ -482,7 +485,7 @@ Example:
 
 ```sh
 cd /home/qnxuser
-chmod +x autoshield_monitor autoshield_supervisor recovery_analytics autoshield_report
+chmod +x autoshield_monitor vehicle_simulator autoshield_supervisor recovery_analytics autoshield_report
 ```
 
 Verify that the files arrived:

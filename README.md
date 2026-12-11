@@ -37,6 +37,15 @@
 
 ---
 
+## Project team
+
+AutoShield is a team project by:
+
+- **Tanishq Sahu** — [GitHub: Tanishq-sahu31](https://github.com/Tanishq-sahu31)
+- **Vaibhavi Girhe** — [GitHub: vaibhavi-004](https://github.com/vaibhavi-004)
+
+Both teammates should be credited as project contributors in presentations, demonstrations, and hackathon materials.
+
 ## 1. What is AutoShield?
 
 AutoShield is a QNX-based prototype that monitors selected system resources and simulated vehicle parameters. A separate Supervisor process launches and watches the monitoring process. The monitor sends a heartbeat through a POSIX pipe after each completed monitoring pass. If the monitor exits unexpectedly or stops sending heartbeats within the configured timeout, the Supervisor attempts to restart it.

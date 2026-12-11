@@ -44,7 +44,6 @@ AutoShield is a team project by:
 - **Tanishq Sahu** — [GitHub: Tanishq-sahu31](https://github.com/Tanishq-sahu31)
 - **Vaibhavi Girhe** — [GitHub: vaibhavi-004](https://github.com/vaibhavi-004)
 
-Both teammates should be credited as project contributors in presentations, demonstrations, and hackathon materials.
 
 ## 1. What is AutoShield?
 

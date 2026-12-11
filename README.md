@@ -951,7 +951,11 @@ compilation, deployment, execution, testing, and possible improvements.
 
 ## License
 
-No separate open-source license file is currently included in this repository. Unless a license is added, do not assume that the source code is granted under an OSI-approved open-source license. QNX software and tools remain subject to their own license terms.
+The AutoShield source code and accompanying documentation in this repository are released under the [MIT License](LICENSE).
+
+The MIT License permits use, copying, modification, distribution, sublicensing, and sale, provided the copyright and permission notice are retained. The software is provided without warranty; see the [full license text](LICENSE).
+
+This license applies to the AutoShield project materials authored for this repository. It does not grant rights to QNX SDP, QNX operating-system components, QNX images, third-party libraries, or other separately licensed materials. Those remain subject to their respective license terms.
 
 ---
 

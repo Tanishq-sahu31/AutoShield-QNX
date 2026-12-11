@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <stdint.h>
 #include <string.h>
 #include <inttypes.h>
@@ -11,6 +12,81 @@
 #include <sys/syspage.h>
 
 #include "system_monitor.h"
+#include "vehicle_telemetry.h"
+
+
+/* =========================================
+   TELEMETRY COMMUNICATION STATE TRACKING
+========================================= */
+
+#define TELEMETRY_STATE_FILE "/home/qnxuser/autoshield_telemetry_state.txt"
+#define TELEMETRY_EVENT_LOG  "/home/qnxuser/autoshield_telemetry_events.log"
+
+/*
+   Persistent telemetry state:
+   -1 = no previous state / first execution
+    0 = telemetry unavailable
+    1 = telemetry available
+*/
+
+static int load_telemetry_state(void)
+{
+    FILE *file;
+    int state = -1;
+
+    file = fopen(TELEMETRY_STATE_FILE, "r");
+
+    if (file == NULL)
+        return -1;
+
+    if (fscanf(file, "%d", &state) != 1)
+        state = -1;
+
+    fclose(file);
+
+    if (state != 0 && state != 1)
+        return -1;
+
+    return state;
+}
+
+static void save_telemetry_state(int state)
+{
+    FILE *file;
+
+    file = fopen(TELEMETRY_STATE_FILE, "w");
+
+    if (file == NULL)
+    {
+        perror("[TELEMETRY] Unable to save communication state");
+        return;
+    }
+
+    fprintf(file, "%d\n", state);
+    fclose(file);
+}
+
+static void log_telemetry_event(const char *event)
+{
+    FILE *file;
+    time_t current_time;
+
+    current_time = time(NULL);
+
+    file = fopen(TELEMETRY_EVENT_LOG, "a");
+
+    if (file == NULL)
+    {
+        perror("[TELEMETRY] Unable to open communication event log");
+        return;
+    }
+
+    fprintf(file, "[%ld] %s\n", (long)current_time, event);
+    fclose(file);
+
+    printf("\n[TELEMETRY EVENT] %s\n", event);
+}
+
 
 
 /* -----------------------------------------
@@ -810,25 +886,23 @@ static void update_vehicle_fault(
 
 static int monitor_vehicle_health(void)
 {
-    static int scenario = 0;
-
-    /* Previous fault states */
     static int engine_fault_active = 0;
     static int coolant_fault_active = 0;
     static int battery_fault_active = 0;
     static int oil_fault_active = 0;
 
-    /* Initialization flags */
     static int engine_initialized = 0;
     static int coolant_initialized = 0;
     static int battery_initialized = 0;
     static int oil_initialized = 0;
 
-    /* Previous fault severity */
     static int engine_severity = 0;
     static int coolant_severity = 0;
     static int battery_severity = 0;
     static int oil_severity = 0;
+
+    VehicleTelemetry telemetry;
+    int previous_telemetry_state = load_telemetry_state();
 
     double engine_temp;
     double coolant_temp;
@@ -837,81 +911,53 @@ static int monitor_vehicle_health(void)
     double vehicle_speed;
 
     int vehicle_status = 0;
-    int active_faults = 0;
+    int active_faults;
 
     int engine_severity_current = 0;
     int coolant_severity_current = 0;
     int battery_severity_current = 0;
     int oil_severity_current = 0;
 
-    /* =====================================
-       SIMULATED VEHICLE SCENARIOS
-    ===================================== */
+    printf("\n========================================\n");
+    printf("       RECEIVING VEHICLE TELEMETRY\n");
+    printf("========================================\n");
 
-    switch (scenario)
+    if (vehicle_telemetry_receive(&telemetry) != 0)
     {
-        case 0:
-            engine_temp = 90.0;
-            coolant_temp = 88.0;
-            battery_voltage = 12.6;
-            oil_pressure = 35.0;
-            vehicle_speed = 60.0;
-            break;
+        printf("\n[CRITICAL] VEHICLE TELEMETRY UNAVAILABLE\n");
+        printf("[ALERT] No valid telemetry received.\n");
 
-        case 1:
-            engine_temp = 110.0;
-            coolant_temp = 108.0;
-            battery_voltage = 12.4;
-            oil_pressure = 32.0;
-            vehicle_speed = 75.0;
-            break;
+        if (previous_telemetry_state != 0)
+        {
+            log_telemetry_event("TELEMETRY_LOST");
+        }
 
-        case 2:
-            engine_temp = 92.0;
-            coolant_temp = 90.0;
-            battery_voltage = 11.5;
-            oil_pressure = 18.0;
-            vehicle_speed = 45.0;
-            break;
+        save_telemetry_state(0);
 
-        case 3:
-            engine_temp = 120.0;
-            coolant_temp = 115.0;
-            battery_voltage = 10.9;
-            oil_pressure = 12.0;
-            vehicle_speed = 80.0;
-            break;
-
-        default:
-            engine_temp = 90.0;
-            coolant_temp = 88.0;
-            battery_voltage = 12.6;
-            oil_pressure = 35.0;
-            vehicle_speed = 60.0;
-            break;
+        return 2;
     }
 
-    /* =====================================
-       AUTOMOTIVE TELEMETRY
-    ===================================== */
+    if (previous_telemetry_state == 0)
+    {
+        log_telemetry_event("TELEMETRY_RESTORED");
+    }
 
-    printf("\n");
-    printf("========================================\n");
-    printf("       AUTOMOTIVE TELEMETRY\n");
-    printf("========================================\n");
+    save_telemetry_state(1);
 
+    engine_temp = telemetry.engine_temp;
+    coolant_temp = telemetry.coolant_temp;
+    battery_voltage = telemetry.battery_voltage;
+    oil_pressure = telemetry.oil_pressure;
+    vehicle_speed = telemetry.vehicle_speed;
+
+    printf("\nTelemetry Sequence : %lu\n", telemetry.sequence);
     printf("Engine Temperature : %.1f C\n", engine_temp);
     printf("Coolant Temperature: %.1f C\n", coolant_temp);
     printf("Battery Voltage    : %.2f V\n", battery_voltage);
     printf("Oil Pressure       : %.1f PSI\n", oil_pressure);
     printf("Vehicle Speed      : %.1f km/h\n", vehicle_speed);
 
-    /* =====================================
-       VEHICLE FAULT DETECTION
-    ===================================== */
-
-    printf("\n");
-    printf("========================================\n");
+    printf("\n========================================\n");
     printf("       VEHICLE FAULT DETECTION\n");
     printf("========================================\n");
 
@@ -999,10 +1045,6 @@ static int monitor_vehicle_health(void)
     if (oil_severity_current > vehicle_status)
         vehicle_status = oil_severity_current;
 
-    /* =====================================
-       ACTIVE FAULT COUNT
-    ===================================== */
-
     active_faults =
         engine_fault_active +
         coolant_fault_active +
@@ -1010,10 +1052,6 @@ static int monitor_vehicle_health(void)
         oil_fault_active;
 
     printf("\nActive Vehicle Faults : %d\n", active_faults);
-
-    /* =====================================
-       FINAL VEHICLE HEALTH
-    ===================================== */
 
     printf("----------------------------------------\n");
 
@@ -1025,9 +1063,6 @@ static int monitor_vehicle_health(void)
         printf("VEHICLE HEALTH: HEALTHY\n");
 
     printf("========================================\n");
-
-    /* Move to next simulated scenario */
-    scenario = (scenario + 1) % 4;
 
     return vehicle_status;
 }

@@ -45,6 +45,10 @@ AutoShield is a team project by:
 - **Vaibhavi Girhe** — [GitHub: vaibhavi-004](https://github.com/vaibhavi-004)
 
 
+## New teammate setup guide
+
+New to AutoShield? See [TEAMMATE_QUICKSTART.md](TEAMMATE_QUICKSTART.md) for a clean-laptop setup path, QNX/QEMU prerequisites, build and deployment commands, runtime steps, test scenarios, and video-recording checklist.
+
 ## 1. What is AutoShield?
 
 AutoShield is a QNX-based prototype that monitors selected system resources and simulated vehicle parameters. A separate Supervisor process launches and watches the monitoring process. The monitor sends a heartbeat through a POSIX pipe after each completed monitoring pass. If the monitor exits unexpectedly or stops sending heartbeats within the configured timeout, the Supervisor attempts to restart it.

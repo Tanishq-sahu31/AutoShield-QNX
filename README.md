@@ -8,7 +8,7 @@
 **Target used for testing:** QNX Neutrino 8.0 running in QEMU  
 **Hackathon track:** Automotive & Mobility — QNX Global Hackathon 2026
 
-> AutoShield is an educational prototype. It demonstrates QNX system monitoring, simulated automotive telemetry, process supervision, heartbeat-based IPC, automatic process restart, recovery logging, and reporting. It is not a production automotive safety system.
+> AutoShield is an educational QNX prototype. It demonstrates system-resource monitoring, a separate UDP vehicle-telemetry simulator and receiver, threshold-based vehicle fault classification, persistent telemetry communication-state events, process supervision, heartbeat-based IPC, automatic monitor restart, recovery logging, and reporting. It is not a production automotive safety system.
 
 ---
 
@@ -66,12 +66,14 @@ The project was developed and demonstrated on a QNX Neutrino 8.0 x86_64 target r
 - Oil pressure.
 - Vehicle speed.
 
-The program rotates through predefined telemetry scenarios so that healthy, warning, and critical conditions can be demonstrated without physical sensors.
+The separate `vehicle_simulator` program sends predefined telemetry scenarios over localhost UDP. Select `normal`, `warning`, `battery`, `critical`, or `cycle` to demonstrate healthy, warning, and critical conditions without physical sensors.
 
 ### Fault detection and logging
 
 - System resource threshold analysis.
-- Vehicle parameter threshold analysis.
+- Vehicle parameter threshold analysis for engine temperature, coolant temperature, battery voltage, and oil pressure.
+- Telemetry message validation (format, sequence, finite values, and configured bounds).
+- Persistent telemetry communication-state tracking and transition logging.
 - Health severity classification.
 - Vehicle fault-state tracking, including new faults, severity escalation, and recovery events.
 - Persistent vehicle fault logging.
@@ -94,15 +96,16 @@ The program rotates through predefined telemetry scenarios so that healthy, warn
 
 ## 3. How the system works
 
-1. The Supervisor creates a POSIX pipe.
-2. The Supervisor launches the monitor as a child process.
-3. The monitor collects system information and evaluates simulated vehicle telemetry.
-4. The monitor saves the latest health snapshot.
-5. After a completed monitoring pass, the monitor writes a one-byte heartbeat to the pipe.
-6. The Supervisor checks the child process and reads heartbeat data.
-7. If the child exits or the heartbeat timeout is reached, the Supervisor records the event and attempts recovery.
-8. The Supervisor launches a replacement monitor, subject to the restart limit.
-9. Recovery Analytics and the Unified Health Report read the saved log and snapshot files.
+1. Start `vehicle_simulator` on the QNX target. It generates vehicle measurements and sends UDP datagrams to `127.0.0.1:46000` every two seconds.
+2. The Supervisor creates a POSIX pipe and launches `autoshield_monitor` as a child process.
+3. The monitor collects QNX system information and resource measurements.
+4. The telemetry receiver binds to localhost UDP port `46000`, receives one datagram, and validates its format, sequence number, finite numeric values, and configured input ranges.
+5. The monitor classifies engine-temperature, coolant-temperature, battery-voltage, and oil-pressure conditions, then saves the latest health snapshot.
+6. The monitor persists whether telemetry is available and appends `TELEMETRY_LOST` or `TELEMETRY_RESTORED` when the communication state changes.
+7. After a completed monitoring pass, the monitor writes a one-byte heartbeat to the Supervisor's pipe.
+8. The Supervisor checks the child process and reads heartbeat data. If the child exits or the heartbeat timeout is reached, it records the event and attempts recovery.
+9. The Supervisor launches a replacement monitor, subject to the restart limit.
+10. Recovery Analytics and the Unified Health Report read the saved recovery log and health snapshot.
 
 ### Recovery settings in this version
 
@@ -136,6 +139,9 @@ AutoShield-QNX/
     ├── system_monitor.c
     ├── system_monitor.h
     ├── autoshield_supervisor.c
+    ├── vehicle_simulator.c
+    ├── vehicle_telemetry.h
+    ├── vehicle_telemetry_receiver.c
     ├── autoshield_worker.c
     ├── recovery_manager.c
     ├── fault_analytics.c
@@ -143,7 +149,7 @@ AutoShield-QNX/
     └── autoshield_report.c
 ```
 
-The integrated runtime flow uses `autoshield_supervisor.c` to launch `autoshield_monitor`, which is built from `autoshield.c` and `system_monitor.c`.
+The integrated runtime flow uses `autoshield_supervisor.c` to launch `autoshield_monitor`, which is built from `autoshield.c`, `system_monitor.c`, and `vehicle_telemetry_receiver.c`. The separate `vehicle_simulator.c` program sends test telemetry to the monitor over localhost UDP.
 
 The files `autoshield_worker.c` and `recovery_manager.c` are earlier standalone recovery experiments. They are included as development/reference code; they are not launched by the integrated Supervisor workflow described in this guide. `fault_analytics.c` is also a separate utility and is not required for the main run sequence below.
 
@@ -369,28 +375,38 @@ If you cloned the repository to a different location, replace the path with your
 `autoshield_monitor` is built from the monitor entry point and system-monitor implementation:
 
 ```cmd
-qcc -Vgcc_ntox86_64 -Wall -Wextra -o autoshield_monitor autoshield.c system_monitor.c
+qcc -Vgcc_ntox86_64 -Wall -Wextra -o autoshield_monitor autoshield.c system_monitor.c vehicle_telemetry_receiver.c -lsocket -lm
 ```
 
-### 9.2 Build the Supervisor
+The `-lsocket` and `-lm` libraries provide the QNX socket and math functions used by the telemetry receiver.
+
+### 9.2 Build the vehicle simulator
+
+The simulator sends local UDP telemetry to the receiver. It does not require physical sensors or a CAN interface.
+
+```cmd
+qcc -Vgcc_ntox86_64 -Wall -Wextra -o vehicle_simulator vehicle_simulator.c -lsocket
+```
+
+### 9.3 Build the Supervisor
 
 ```cmd
 qcc -Vgcc_ntox86_64 -Wall -Wextra -o autoshield_supervisor autoshield_supervisor.c
 ```
 
-### 9.3 Build Recovery Analytics
+### 9.4 Build Recovery Analytics
 
 ```cmd
 qcc -Vgcc_ntox86_64 -Wall -Wextra -o recovery_analytics recovery_analytics.c
 ```
 
-### 9.4 Build the Unified Health Report
+### 9.5 Build the Unified Health Report
 
 ```cmd
 qcc -Vgcc_ntox86_64 -Wall -Wextra -o autoshield_report autoshield_report.c
 ```
 
-### 9.5 Optional standalone development utilities
+### 9.6 Optional standalone development utilities
 
 These are included as separate source files. They are not required for the integrated run sequence:
 
@@ -400,12 +416,13 @@ qcc -Vgcc_ntox86_64 -Wall -Wextra -o recovery_manager recovery_manager.c
 qcc -Vgcc_ntox86_64 -Wall -Wextra -o fault_analytics fault_analytics.c
 ```
 
-### 9.6 Check build outputs
+### 9.7 Check build outputs
 
 Run:
 
 ```cmd
 dir autoshield_monitor
+dir vehicle_simulator
 dir autoshield_supervisor
 dir recovery_analytics
 dir autoshield_report
@@ -425,16 +442,17 @@ Open Ubuntu and run:
 cd /mnt/d/AutoShield-QNX/src
 ```
 
-Check that the four compiled files exist:
+Check that the five required compiled files exist:
 
 ```bash
-ls -l autoshield_monitor autoshield_supervisor recovery_analytics autoshield_report
+ls -l autoshield_monitor vehicle_simulator autoshield_supervisor recovery_analytics autoshield_report
 ```
 
 Transfer them to your QNX target. Replace the username and IP with your own:
 
 ```bash
 scp autoshield_monitor <QNX_USERNAME>@<QNX_IP>:/home/<QNX_USERNAME>/
+scp vehicle_simulator <QNX_USERNAME>@<QNX_IP>:/home/<QNX_USERNAME>/
 scp autoshield_supervisor <QNX_USERNAME>@<QNX_IP>:/home/<QNX_USERNAME>/
 scp recovery_analytics <QNX_USERNAME>@<QNX_IP>:/home/<QNX_USERNAME>/
 scp autoshield_report <QNX_USERNAME>@<QNX_IP>:/home/<QNX_USERNAME>/
@@ -444,6 +462,7 @@ Example for the test environment:
 
 ```bash
 scp autoshield_monitor qnxuser@192.168.122.242:/home/qnxuser/
+scp vehicle_simulator qnxuser@192.168.122.242:/home/qnxuser/
 scp autoshield_supervisor qnxuser@192.168.122.242:/home/qnxuser/
 scp recovery_analytics qnxuser@192.168.122.242:/home/qnxuser/
 scp autoshield_report qnxuser@192.168.122.242:/home/qnxuser/
@@ -459,14 +478,14 @@ On QNX, make the programs executable:
 
 ```sh
 cd /home/<QNX_USERNAME>
-chmod +x autoshield_monitor autoshield_supervisor recovery_analytics autoshield_report
+chmod +x autoshield_monitor vehicle_simulator autoshield_supervisor recovery_analytics autoshield_report
 ```
 
 Example:
 
 ```sh
 cd /home/qnxuser
-chmod +x autoshield_monitor autoshield_supervisor recovery_analytics autoshield_report
+chmod +x autoshield_monitor vehicle_simulator autoshield_supervisor recovery_analytics autoshield_report
 ```
 
 Verify that the files arrived:
@@ -477,9 +496,27 @@ ls -l
 
 ## 11. Run AutoShield
 
-### 11.1 Start the Supervisor
+### 11.1 Start the vehicle simulator
 
-On the QNX target, run:
+Open a QNX shell session and run the simulator first:
+
+```sh
+cd /home/<QNX_USERNAME>
+./vehicle_simulator cycle
+```
+
+Example:
+
+```sh
+cd /home/qnxuser
+./vehicle_simulator cycle
+```
+
+Available fixed scenarios are `normal`, `warning`, `battery`, and `critical`. The `cycle` mode rotates through all four scenarios. Leave this simulator session running. The sender and receiver run on the same QNX target and communicate over localhost UDP port `46000`.
+
+### 11.2 Start the Supervisor
+
+Open a second QNX shell session and run:
 
 ```sh
 cd /home/<QNX_USERNAME>
@@ -493,7 +530,7 @@ cd /home/qnxuser
 ./autoshield_supervisor
 ```
 
-Keep this terminal open. The Supervisor launches the monitor child process. The monitor prints system information, resource utilization, simulated vehicle telemetry, health classification, and heartbeat messages.
+Keep this terminal open. The Supervisor launches the monitor child process. The monitor prints system information, resource utilization, received vehicle telemetry, fault classification, health status, and heartbeat messages.
 
 Expected message patterns include:
 
@@ -505,9 +542,9 @@ Expected message patterns include:
 
 The exact output and health values vary by target and by simulated telemetry scenario.
 
-### 11.2 Open another QNX terminal/session
+### 11.3 Open another QNX terminal/session
 
-Keep the Supervisor session running. Open a second QNX shell session (or a second SSH connection) to run the reporting utilities.
+Keep the simulator and Supervisor sessions running. Open a third QNX shell session (or another SSH connection) to run the reporting utilities.
 
 For example, from another Ubuntu terminal:
 
@@ -521,7 +558,7 @@ Then:
 cd /home/<QNX_USERNAME>
 ```
 
-### 11.3 Check running processes
+### 11.4 Check running processes
 
 On QNX, run:
 
@@ -571,7 +608,53 @@ MONITOR_STARTED
 
 The restart counter is limited to three attempts per Supervisor session. If the limit is reached, the Supervisor records the event and stops attempting further restarts in that session.
 
-### 12.4 Stop AutoShield
+
+### 12.4 Test vehicle telemetry scenarios and communication transitions
+
+Run the simulator in one QNX session and the monitor or Supervisor-managed monitor in another.
+
+| Simulator mode | Demonstration expectation |
+|---|---|
+| `normal` | Vehicle health HEALTHY |
+| `warning` | Engine and coolant warnings; vehicle health WARNING |
+| `battery` | Battery-voltage and oil-pressure warnings; vehicle health WARNING |
+| `critical` | Multiple critical faults; vehicle health CRITICAL |
+| `cycle` | Rotates through the four scenarios |
+
+To test telemetry communication transitions:
+
+1. Stop the simulator with Ctrl+C while the monitor is waiting for a datagram.
+2. Allow the receiver's five-second timeout to occur. The monitor should classify telemetry as unavailable and persist state `0`.
+3. Inspect `/home/qnxuser/autoshield_telemetry_events.log` for `TELEMETRY_LOST`.
+4. Restart the simulator, then run the monitor again. A successful telemetry receive after a persisted unavailable state should save state `1` and append `TELEMETRY_RESTORED`.
+
+Example inspection commands:
+
+```sh
+cat /home/qnxuser/autoshield_telemetry_state.txt
+cat /home/qnxuser/autoshield_telemetry_events.log
+```
+
+These events record communication availability transitions. They do not mean that a physical vehicle fault was repaired.
+
+### 12.5 Test results and restart-limit note
+
+The following scenarios were demonstrated on QNX Neutrino 8.0 x86_64 in QEMU:
+
+| Test | Observed result |
+|---|---|
+| Normal telemetry | HEALTHY |
+| Warning telemetry | WARNING; two active faults |
+| Battery scenario | WARNING; two active faults |
+| Critical telemetry | CRITICAL; four active faults |
+| Simulator stopped | Five-second receive timeout; vehicle status CRITICAL; state file saved as `0`; `TELEMETRY_LOST` logged |
+| Simulator restored | State file saved as `1`; `TELEMETRY_RESTORED` logged |
+| Monitor process terminated | Supervisor remained running and launched a replacement monitor with a different PID |
+| Heartbeat | Monitor heartbeat and Supervisor receipt observed |
+
+The Supervisor source implements a limit of three restart attempts per session. The repeated-failure test that reaches `MAX_RESTART_LIMIT_REACHED` was not completed in the latest test session, so treat that behavior as implemented but not yet verified.
+
+### 12.5 Stop AutoShield
 
 Use **Ctrl+C** in the Supervisor terminal for a normal shutdown. Do not use a broad process-kill command that could terminate unrelated processes.
 
@@ -626,6 +709,8 @@ With the default `qnxuser` configuration, AutoShield writes:
 | `/home/qnxuser/autoshield_health.txt` | Latest CPU, memory, disk, and vehicle health state |
 | `/home/qnxuser/autoshield_recovery.log` | Supervisor launch, termination, restart, timeout, limit, and shutdown events |
 | `/home/qnxuser/autoshield_faults.log` | Simulated vehicle fault and recovery events |
+| `/home/qnxuser/autoshield_telemetry_state.txt` | Persisted telemetry availability state: `0` unavailable, `1` available |
+| `/home/qnxuser/autoshield_telemetry_events.log` | Timestamped telemetry-loss and telemetry-restoration transitions |
 
 Inspect the files on QNX:
 
@@ -633,6 +718,8 @@ Inspect the files on QNX:
 cat /home/qnxuser/autoshield_health.txt
 cat /home/qnxuser/autoshield_recovery.log
 cat /home/qnxuser/autoshield_faults.log
+cat /home/qnxuser/autoshield_telemetry_state.txt
+cat /home/qnxuser/autoshield_telemetry_events.log
 ```
 
 The fault log is written by the system-monitor implementation. The recovery analytics utility reads the recovery log, not the vehicle fault log.
@@ -645,12 +732,14 @@ The checked-in source currently assumes the QNX account name `qnxuser` and the f
 - Supervisor recovery log: `/home/qnxuser/autoshield_recovery.log`
 - Health snapshot: `/home/qnxuser/autoshield_health.txt`
 - Vehicle fault log: `/home/qnxuser/autoshield_faults.log`
+- Telemetry state file: `/home/qnxuser/autoshield_telemetry_state.txt`
+- Telemetry transition log: `/home/qnxuser/autoshield_telemetry_events.log`
 
 These paths are defined in more than one source file. If your QNX username or home directory differs:
 
 1. Search the source tree for `/home/qnxuser`.
 2. Replace each occurrence with the correct absolute path for your QNX account.
-3. Rebuild all four required executables.
+3. Rebuild the monitor and any executable that contains one of the changed paths (at minimum the monitor and Supervisor; rebuild the reporting tools as well if their source paths are changed).
 4. Transfer the rebuilt executables to the matching target paths.
 5. Run the Supervisor and reporting tools again.
 
@@ -769,9 +858,11 @@ QNX images can include different sets of utilities. Use the equivalent tool avai
 
 ## 17. Limitations and safety notes
 
-- Automotive telemetry is simulated. The project does not currently read physical sensors or a CAN bus.
+- Automotive telemetry is generated by a separate simulator and sent to the receiver over localhost UDP port `46000`. The project does not currently read physical sensors or a CAN bus.
 - The Supervisor monitors the AutoShield monitoring process only. It does not supervise actual vehicle ECUs or safety-critical automotive services.
 - The heartbeat is emitted after each completed monitoring pass; it is not an independent watchdog thread.
+- The telemetry receiver stores its last accepted sequence number in process memory only. That counter resets when the monitor process restarts.
+- The monitor consumes one UDP datagram per pass and does not currently enforce a timestamp-based freshness limit or drain the receive queue before processing.
 - The health report reads the latest saved snapshot rather than a live data stream.
 - Recovery Analytics counts historical event records. It does not fully correlate every restart attempt with a verified recovery or calculate a production reliability rate.
 - The project was tested in a QEMU-based QNX Neutrino 8.0 x86_64 environment, not validated on physical automotive hardware.

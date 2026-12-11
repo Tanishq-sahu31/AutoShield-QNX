@@ -11,6 +11,7 @@
 # AutoShield compiled executables
 /src/autoshield
 /src/autoshield_monitor
+/src/vehicle_simulator
 /src/autoshield_supervisor
 /src/autoshield_worker
 /src/recovery_manager

@@ -163,16 +163,20 @@ To show automatic process restart, identify the monitor PID using `pidin ar`, te
 
 The video must be less than three minutes, show the project functioning on the QNX target, be uploaded publicly to YouTube, and avoid third-party trademarks/copyrighted music unless permission is available. Check the official rules before final upload: https://qnx.devpost.com/rules
 
-A simple recording sequence:
+Vaibhavi can record and present the entire video herself. Tanishq does not need to appear on camera, speak, or record any footage. Use a screen recording of the QNX terminal with Vaibhavi narrating the demonstration.
 
-1. Show the QNX 8.0 QEMU target and AutoShield running.
-2. Show CPU, memory, disk, and process monitoring.
-3. Show vehicle telemetry and HEALTHY/WARNING/CRITICAL outputs.
-4. Show telemetry loss and restoration log entries.
-5. Show the Supervisor detecting a monitor crash and launching a new PID.
-6. End with both team members' names and the public GitHub repository.
+Suggested under-three-minute sequence:
 
-The team is Tanishq Sahu and Vaibhavi Girhe. Both teammates should be added to the Devpost team by the submission representative; a README credit alone does not register a Devpost teammate.
+1. **Opening (10–15 seconds):** Vaibhavi introduces AutoShield and identifies the project as a team submission by Vaibhavi Girhe and Tanishq Sahu.
+2. **QNX and system monitoring (25–30 seconds):** Show the QNX 8.0 QEMU target, then CPU, memory, disk, and process monitoring.
+3. **Vehicle fault scenarios (35–40 seconds):** Show telemetry and the HEALTHY, WARNING, and CRITICAL classifications.
+4. **Telemetry communication (20 seconds):** Show the telemetry timeout, then the `TELEMETRY_LOST` and `TELEMETRY_RESTORED` log entries.
+5. **Process recovery (25–30 seconds):** Show the Supervisor detecting a monitor crash and launching a replacement process with a new PID.
+6. **Closing (10 seconds):** Show the public GitHub repository and a text-only team credit slide. Tanishq does not need to be shown or heard.
+
+Keep the video below the contest's three-minute limit. Show actual QNX output, use readable terminal text, narrate only what the footage demonstrates, and do not claim physical CAN/sensor integration.
+
+The team is Tanishq Sahu and Vaibhavi Girhe. The submission representative must also add both members through Devpost's team-management flow; a README credit alone does not register a Devpost teammate.
 
 ## 9. Troubleshooting checklist
 
